@@ -253,10 +253,69 @@ SCHEDULE_CIFT_6_RAW = """
 24.38
 """
 
+SCHEDULE_48_6_RAW = """
+05.00
+05.06
+05.54
+06.00
+06.06
+06.54
+07.00
+07.06
+07.24
+07.30
+08.24
+08.30
+09.00
+09.06
+09.36
+09.54
+10.00
+10.36
+10.54
+11.30
+11.54
+12.24
+12.30
+13.00
+13.06
+13.24
+13.30
+13.36
+14.18
+14.30
+14.36
+15.54
+16.00
+16.06
+17.00
+17.12
+17.24
+18.36
+18.54
+19.00
+19.06
+19.54
+20.00
+20.06
+21.06
+21.24
+21.36
+22.18
+22.30
+22.36
+23.36
+23.54
+24.24
+24.30
+24.38
+"""
+
 MODES = {
     "NORMAL": SCHEDULE_NORMAL_RAW,
     "06-12": SCHEDULE_06_TO_12_RAW,
     "CIFT 6": SCHEDULE_CIFT_6_RAW,
+    "48-6": SCHEDULE_48_6_RAW,
 }
 
 
@@ -360,6 +419,17 @@ def format_stopwatch(elapsed: float) -> str:
   return f"{mins:02d}:{secs:02d}.{centis:02d}"
 
 
+def format_spawn_time(seconds: float, has_centis: bool = False) -> str:
+  """Jadvaldagi doğuş vaqtını 5 dakika geri alınmış biçimde gösterir."""
+  total_centis = max(0, int(round(seconds * 100)))
+  mins = total_centis // 6000
+  secs = (total_centis % 6000) // 100
+  centis = total_centis % 100
+  if has_centis:
+    return f"{mins:02d}.{secs:02d}.{centis:02d}"
+  return f"{mins:02d}.{secs:02d}"
+
+
 def _build_row_timings(spawn_sec):
   if spawn_sec is not None:
     t_mob = max(0.0, spawn_sec - OFFSET_MOB_SEC)
@@ -382,8 +452,20 @@ def load_rows(raw_text: str, mode_key: str = "NORMAL"):
     if not tokens:
       continue
 
-    spawn_str = tokens[0]
-    spawn_sec = parse_time_to_seconds(spawn_str)
+    original_spawn_str = tokens[0]
+    original_spawn_sec = parse_time_to_seconds(original_spawn_str)
+
+    # Tüm doğuş saatlerini 5 dakika geri al: ilk mob 00.00'da başlasın.
+    spawn_sec = (
+        max(0.0, original_spawn_sec - 300.0)
+        if original_spawn_sec is not None
+        else None
+    )
+    spawn_str = (
+        format_spawn_time(spawn_sec, original_spawn_str.count(".") == 2)
+        if spawn_sec is not None
+        else original_spawn_str
+    )
 
     has_second_time = len(tokens) >= 2
     second_str = tokens[1] if has_second_time else ""
@@ -397,14 +479,14 @@ def load_rows(raw_text: str, mode_key: str = "NORMAL"):
     else:
       if has_second_time:
         after_spawn = re.sub(
-            rf"^\s*{re.escape(spawn_str)}\s*", "", line, count=1
+            rf"^\s*{re.escape(original_spawn_str)}\s*", "", line, count=1
         )
         middle = re.sub(
             rf"\s*{re.escape(second_str)}\s*", " ", after_spawn, count=1
         ).strip()
       else:
         middle = re.sub(
-            rf"^\s*{re.escape(spawn_str)}\s*", "", line, count=1
+            rf"^\s*{re.escape(original_spawn_str)}\s*", "", line, count=1
         ).strip()
       note_str = re.sub(r"\s+", " ", middle) if middle else "—"
 
@@ -420,6 +502,7 @@ def load_rows(raw_text: str, mode_key: str = "NORMAL"):
         "done_mob": False,
         "done_hazir": False,
         "done_vur": False,
+        "done_surealindi": False,
         "note": note_str,
         "status": status_str,
     })
@@ -573,7 +656,7 @@ class FTTimesApp:
     mode_frame = tk.Frame(self.root, bg="#090d16")
     mode_frame.pack(pady=(0, 10))
 
-    for mode_key in ("NORMAL", "06-12", "CIFT 6"):
+    for mode_key in ("NORMAL", "06-12", "CIFT 6", "48-6"):
       btn = tk.Button(
           mode_frame,
           text=mode_key,
@@ -593,7 +676,7 @@ class FTTimesApp:
 
     self.spawn_big_label = tk.Label(
         card,
-        text="05.00",
+        text="00.00",
         bg="#131b26",
         fg="#10b981",
         font=("Consolas", 26, "bold"),
@@ -670,8 +753,8 @@ class FTTimesApp:
 
     tk.Button(
         ctrl_frame,
-        text="-1 DK",
-        command=lambda: self.adjust_time(-60.0, "-1 DK"),
+        text="-1 SN",
+        command=lambda: self.adjust_time(-1.0, "-1 SN"),
         bg="#1f2937",
         activebackground="#374151",
         fg="#e5e7eb",
@@ -685,8 +768,8 @@ class FTTimesApp:
 
     tk.Button(
         ctrl_frame,
-        text="+1 DK",
-        command=lambda: self.adjust_time(60.0, "+1 DK"),
+        text="+1 SN",
+        command=lambda: self.adjust_time(1.0, "+1 SN"),
         bg="#1d4ed8",
         activebackground="#1e40af",
         fg="white",
@@ -794,7 +877,12 @@ class FTTimesApp:
         btn.configure(bg="#131b26", fg="#cbd5e1")
 
   def _sync_rows_to_elapsed(self, elapsed: float):
-    for r in self.rows:
+    for row_index, r in enumerate(self.rows):
+      if row_index == 0:
+        r["done_surealindi"] = elapsed >= 1.0
+      else:
+        r["done_surealindi"] = False
+
       if r["spawn_sec"] is None:
         r["done_mob"] = False
         r["done_hazir"] = False
@@ -945,6 +1033,25 @@ class FTTimesApp:
           self._populate_table()
           self._sync_current_row_ui(select_in_tree=True)
           continue
+
+        if self.current_idx == 0:
+          if not r["done_surealindi"] and elapsed >= 1.0:
+            r["done_surealindi"] = True
+            r["done_mob"] = True
+            r["done_hazir"] = True
+            r["done_vur"] = True
+            r["status"] = "Basladi"
+            self.status_banner.config(text="Sure alindi", fg="#10b981")
+            self.audio.play_cue("surealindi")
+            self._populate_table()
+
+            if self.current_idx + 1 < len(self.rows):
+              self.current_idx += 1
+              self._sync_current_row_ui(select_in_tree=True)
+            else:
+              self._set_active_row(r["iid"])
+            continue
+          break
 
         if not r["done_mob"] and elapsed >= r["t_mob"]:
           r["done_mob"] = True
