@@ -1,0 +1,51 @@
+YAML
+
+name: Build KOtimer
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pygame pyinstaller
+
+      - name: Smoke check
+        run: |
+          python -c "import py_compile; py_compile.compile('KOtimer_03.53/KOtimer.py', doraise=True)"
+
+      - name: Build EXE with PyInstaller
+        run: |
+          pyinstaller --noconsole --onefile KOtimer_03.53/KOtimer.py
+
+      - name: Package EXE and sesler folder
+        shell: pwsh
+        run: |
+          $stageDir = "release_pkg"
+          New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+          Copy-Item "dist\KOtimer.exe" -Destination $stageDir
+          if (Test-Path "KOtimer_03.53/sesler") {
+            Copy-Item "KOtimer_03.53/sesler" -Destination "$stageDir\sesler" -Recurse
+          }
+          Compress-Archive -Path "$stageDir\*" -DestinationPath "KOtimer_windows.zip" -Force
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KOtimer-windows-package
+          path: KOtimer_windows.zip
