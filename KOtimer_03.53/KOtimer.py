@@ -155,7 +155,7 @@ SCHEDULE_06_TO_12_RAW = """
 09.42    09.34.70    MASTER2
 09.48    09.46.70
 10.00    09.58.70
-10.36    10.34.70
+10.42    10.34.70
 10.48    10.46.70
 11.30 Apostle   11.28.70
 11.48    11.46.70
@@ -175,14 +175,14 @@ SCHEDULE_06_TO_12_RAW = """
 17.00    16.58.70  MASTER 2
 17.12 Troll
 17.18    17.17
-18.36 Sheriff 18.35 MASTER 2
+18.42 Sheriff 18.35 MASTER 2
 18.48    18.47
 19.00    18.59
 19.12    19.11
 19.48    19.47
 20.00    19.59
 20.12    20.11
-21.06    21.05
+21.12    21.05
 21.18    21.17
 21.42    21.35
 22.18    22.17
@@ -455,11 +455,15 @@ def load_rows(raw_text: str, mode_key: str = "NORMAL"):
       continue
 
     raw_spawn_str = tokens[0]
-    original_spawn_str = raw_spawn_str
-    if mode_key == "06-12" and original_spawn_str.endswith(".36"):
-      original_spawn_str = original_spawn_str[:-3] + ".42"
+    original_spawn_sec = parse_time_to_seconds(raw_spawn_str)
 
-    original_spawn_sec = parse_time_to_seconds(original_spawn_str)
+    # 06-12 modunda normal sürede sonu 6 ile biten (xx.06, xx.36) doğuşlara +6 sn ekle
+    if (
+        mode_key == "06-12"
+        and original_spawn_sec is not None
+        and raw_spawn_str.endswith("6")
+    ):
+      original_spawn_sec += 6.0
 
     # Tüm doğuş saatlerini 5 dakika geri al: ilk mob 00.00'da başlasın.
     spawn_sec = (
@@ -468,9 +472,9 @@ def load_rows(raw_text: str, mode_key: str = "NORMAL"):
         else None
     )
     spawn_str = (
-        format_spawn_time(spawn_sec, original_spawn_str.count(".") == 2)
+        format_spawn_time(spawn_sec, raw_spawn_str.count(".") == 2)
         if spawn_sec is not None
-        else original_spawn_str
+        else raw_spawn_str
     )
 
     has_second_time = len(tokens) >= 2
