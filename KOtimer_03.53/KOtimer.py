@@ -443,7 +443,9 @@ def _build_row_timings(spawn_sec):
 def load_rows(raw_text: str, mode_key: str = "NORMAL"):
   rows = []
   row_pos = 0
-  for raw_line in raw_text.splitlines():
+  source_raw = SCHEDULE_NORMAL_RAW if mode_key == "06-12" else raw_text
+
+  for raw_line in source_raw.splitlines():
     line = raw_line.strip()
     if not line:
       continue
@@ -452,7 +454,11 @@ def load_rows(raw_text: str, mode_key: str = "NORMAL"):
     if not tokens:
       continue
 
-    original_spawn_str = tokens[0]
+    raw_spawn_str = tokens[0]
+    original_spawn_str = raw_spawn_str
+    if mode_key == "06-12" and original_spawn_str.endswith(".36"):
+      original_spawn_str = original_spawn_str[:-3] + ".42"
+
     original_spawn_sec = parse_time_to_seconds(original_spawn_str)
 
     # Tüm doğuş saatlerini 5 dakika geri al: ilk mob 00.00'da başlasın.
@@ -479,14 +485,14 @@ def load_rows(raw_text: str, mode_key: str = "NORMAL"):
     else:
       if has_second_time:
         after_spawn = re.sub(
-            rf"^\s*{re.escape(original_spawn_str)}\s*", "", line, count=1
+            rf"^\s*{re.escape(raw_spawn_str)}\s*", "", line, count=1
         )
         middle = re.sub(
             rf"\s*{re.escape(second_str)}\s*", " ", after_spawn, count=1
         ).strip()
       else:
         middle = re.sub(
-            rf"^\s*{re.escape(original_spawn_str)}\s*", "", line, count=1
+            rf"^\s*{re.escape(raw_spawn_str)}\s*", "", line, count=1
         ).strip()
       note_str = re.sub(r"\s+", " ", middle) if middle else "—"
 
